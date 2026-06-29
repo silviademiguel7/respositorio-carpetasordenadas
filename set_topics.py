@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """
-GitHub Topics Setter Script
-Automatiza la configuración de topics en repositorios de GitHub.
+GitHub Topics Setter Script (SSH Version)
+Automatiza la configuración de topics en repositorios de GitHub usando SSH.
 
 Uso:
-    python3 set_topics.py YOUR_GITHUB_TOKEN
+    python3 set_topics.py
 
 Requisitos:
     pip install PyGithub
+    SSH key configurada en GitHub (~/.ssh/id_rsa o similar)
 """
 
 import sys
+import os
 from github import Github
-from typing import Dict, List
+from github import GithubException
 
 # Mapeo de repositorios y sus topics
 REPOSITORIES = {
@@ -45,25 +47,24 @@ REPOSITORIES = {
     "g-m3-splice-girls": ["adalab-bootcamp", "modulo-3", "react", "project"],
 }
 
-def set_topics(username: str, token: str) -> None:
+def set_topics_with_ssh() -> None:
     """
-    Configura los topics en los repositorios especificados.
-    
-    Args:
-        username: Nombre de usuario de GitHub
-        token: Personal Access Token de GitHub
+    Configura los topics en los repositorios especificados usando SSH.
+    PyGithub usa automáticamente SSH si está configurado y no se proporciona token.
     """
     
     try:
-        # Autenticarse con GitHub
-        g = Github(token)
+        # Autenticarse con GitHub usando SSH (sin parámetros)
+        g = Github()
         user = g.get_user()
         
         print(f"✅ Conectado como: {user.login}\n")
         print(f"📝 Configurando topics en {len(REPOSITORIES)} repositorios...\n")
+        print("="*60)
         
         success_count = 0
         error_count = 0
+        failed_repos = []
         
         for repo_name, topics in REPOSITORIES.items():
             try:
@@ -72,44 +73,64 @@ def set_topics(username: str, token: str) -> None:
                 # Establecer topics
                 repo.edit(topics=topics)
                 
-                print(f"✅ {repo_name}")
-                print(f"   Topics: {', '.join(topics)}\n")
+                topics_str = ", ".join(topics)
+                print(f"✅ {repo_name:<40} [{len(topics)} topics]")
+                print(f"   └─ {topics_str}")
                 success_count += 1
                 
-            except Exception as e:
-                print(f"❌ {repo_name}")
-                print(f"   Error: {str(e)}\n")
+            except GithubException as e:
+                print(f"❌ {repo_name:<40} [Error]")
+                print(f"   └─ {str(e)}")
                 error_count += 1
+                failed_repos.append((repo_name, str(e)))
+            except Exception as e:
+                print(f"❌ {repo_name:<40} [Error]")
+                print(f"   └─ {str(e)}")
+                error_count += 1
+                failed_repos.append((repo_name, str(e)))
         
         # Resumen
         print("\n" + "="*60)
-        print(f"✅ Completado: {success_count} repositorios")
+        print(f"✅ Éxito: {success_count} repositorios configurados")
         print(f"❌ Errores: {error_count} repositorios")
         print("="*60)
         
+        if failed_repos:
+            print("\n📋 Repositorios con error:")
+            for repo_name, error in failed_repos:
+                print(f"  - {repo_name}: {error}")
+        
+        if success_count == len(REPOSITORIES):
+            print("\n🎉 ¡Todos los repositorios han sido configurados exitosamente!")
+        
+    except GithubException as e:
+        print(f"❌ Error de autenticación SSH:")
+        print(f"   {str(e)}\n")
+        print("💡 Soluciones:")
+        print("   1. Verifica que tengas una clave SSH configurada:")
+        print("      ssh-keyscan github.com >> ~/.ssh/known_hosts")
+        print("   2. Prueba la conexión SSH:")
+        print("      ssh -T git@github.com")
+        print("   3. Si no tienes SSH configurado, genera una clave:")
+        print("      ssh-keygen -t ed25519 -C 'tu_email@example.com'")
+        print("   4. Añade la clave pública a GitHub:")
+        print("      https://github.com/settings/keys")
+        sys.exit(1)
     except Exception as e:
-        print(f"❌ Error de autenticación: {str(e)}")
-        print("\nVerifica que el token sea válido y tenga los permisos necesarios.")
+        print(f"❌ Error inesperado: {str(e)}")
         sys.exit(1)
 
 def main():
     """Función principal."""
     
-    if len(sys.argv) < 2:
-        print("❌ Uso: python3 set_topics.py YOUR_GITHUB_TOKEN")
-        print("\n📝 Pasos para obtener tu token:")
-        print("1. Ve a https://github.com/settings/tokens")
-        print("2. Haz clic en 'Generate new token (classic)'")
-        print("3. Selecciona el scope 'repo' (Full control of private repositories)")
-        print("4. Copia el token y úsalo como argumento\n")
-        sys.exit(1)
+    print("🔑 GitHub Topics Setter (SSH Mode)")
+    print("="*60)
+    print("Este script usa SSH para conectarse a GitHub.")
+    print("Si no tienes SSH configurado, ejecuta primero:\n")
+    print("  ssh -T git@github.com\n")
+    print("="*60 + "\n")
     
-    token = sys.argv[1]
-    
-    # Obtener usuario (si se proporciona como segundo argumento)
-    username = sys.argv[2] if len(sys.argv) > 2 else None
-    
-    set_topics(username or "silviademiguel7", token)
+    set_topics_with_ssh()
 
 if __name__ == "__main__":
     main()
